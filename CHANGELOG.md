@@ -9,7 +9,7 @@
 
 ### Security
 
-
+- Clear open Dependabot alerts: bump `@modelcontextprotocol/sdk` and dev tooling, and add npm `overrides` pinning patched transitive versions (`cross-spawn`, `undici`, `lodash-es`, `zod`, `handlebars`, `js-yaml`, `picomatch`, and the npm copy pulled in by semantic-release). The runtime image now runs `apk upgrade` and drops the unused npm CLI to clear Trivy image findings.
 - Bump vite to 8.4.3 (via lockfile refresh) to fix CVE-2026-140097 / GHSA-p4f5-76q4-ffq7 in the dev server (WYREAI-2194).
 * **credential-isolation:** Route each tenant to its own SpamTitan instance. The previous fix below moved the *API key* into request-scoped `AsyncLocalStorage`, but the base URL was left as a module-level `const` read from `process.env.SPAMTITAN_BASE_URL` once at import time, and `Credentials` carried only `apiKey`. SpamTitan is self-hosted, so the instance URL is per-tenant: in gateway mode every tenant's API key was therefore sent to whichever single host the container happened to boot with — one tenant's credential transmitted to another tenant's (or TitanHQ's) server. `baseUrl` is now a required field on `Credentials` and travels with the key.
   * `src/utils/client.ts` — `Credentials.baseUrl` added; module-level `SPAMTITAN_BASE_URL` const removed; `getCredentials()` resolves scoped store → `SPAMTITAN_BASE_URL` → exported `DEFAULT_BASE_URL`, read fresh per call.
