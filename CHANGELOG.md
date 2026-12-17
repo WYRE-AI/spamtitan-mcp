@@ -9,6 +9,8 @@
 
 ### Security
 
+
+- Bump vite to 8.4.3 (via lockfile refresh) to fix CVE-2026-140097 / GHSA-p4f5-76q4-ffq7 in the dev server (WYREAI-2194).
 * **credential-isolation:** Route each tenant to its own SpamTitan instance. The previous fix below moved the *API key* into request-scoped `AsyncLocalStorage`, but the base URL was left as a module-level `const` read from `process.env.SPAMTITAN_BASE_URL` once at import time, and `Credentials` carried only `apiKey`. SpamTitan is self-hosted, so the instance URL is per-tenant: in gateway mode every tenant's API key was therefore sent to whichever single host the container happened to boot with — one tenant's credential transmitted to another tenant's (or TitanHQ's) server. `baseUrl` is now a required field on `Credentials` and travels with the key.
   * `src/utils/client.ts` — `Credentials.baseUrl` added; module-level `SPAMTITAN_BASE_URL` const removed; `getCredentials()` resolves scoped store → `SPAMTITAN_BASE_URL` → exported `DEFAULT_BASE_URL`, read fresh per call.
   * `src/http.ts` — gateway mode reads the optional `X-SpamTitan-Base-Url` header (matching the fleet's `x-<vendor>-<discriminator>` convention, cf. `x-liongard-instance`) and passes it to `runWithCredentials()`. Absent, it falls back to env then the default, so existing single-tenant deployments are unaffected.
@@ -22,6 +24,12 @@
   * Tests — concurrent isolation test + per-request distinct server assertion added.
 
 ### Fixed
+
+- **The HTTP transport no longer exits on a malformed request (WYREAI-741).** The request
+  target was parsed against the client-supplied `Host` header, and a value that does not parse
+  (or a target such as `//`) threw inside the request listener before authentication. The
+  target is now parsed against a fixed base, so `Host` is no longer consulted, and a target
+  that still cannot be parsed gets a `400` JSON response while the server keeps running.
 
 * **client:** Self-hosted instance URLs no longer lose their path prefix. `apiRequest()` built request URLs with `new URL(path, base)`, which performs RFC 3986 relative resolution rather than concatenation: because every call site passes a path-absolute reference (e.g. `/api/v1/stats`), the base URL's own path was discarded entirely. `SPAMTITAN_BASE_URL` is documented as "your SpamTitan instance URL" and SpamTitan is self-hosted, so any appliance served under a path prefix (e.g. `https://mail.example.com/spamtitan/`) had every request land on `/api/v1/...` instead of `/spamtitan/api/v1/...`. The bare-origin TitanHQ default is unaffected, which is why this was invisible by default. Base and path are now slash-normalized and joined explicitly. This also removes a sharper edge of the same bug: a path beginning with `//` is a *protocol-relative* reference, so `new URL('//api/v1/x', base)` resolved to the host `api` — sending the request to an entirely different server. Regression tests in `src/__tests__/client-url.test.ts` pin both host shapes.
 
